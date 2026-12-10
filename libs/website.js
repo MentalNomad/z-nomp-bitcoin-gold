@@ -4,15 +4,11 @@ var path = require('path');
 
 var async = require('async');
 var watch = require('node-watch');
-var redis = require('redis');
 
 var dot = require('dot');
 var express = require('express');
-var bodyParser = require('body-parser');
 var compress = require('compression');
 
-var Stratum = require('stratum-pool');
-var util = require('stratum-pool/lib/util.js');
 
 var api = require('./api.js');
 
@@ -81,6 +77,7 @@ module.exports = function(logger){
         async.each(files, function(fileName, callback){
             var filePath = 'website/' + (fileName === 'index.html' ? '' : 'pages/') + fileName;
             fs.readFile(filePath, 'utf8', function(err, data){
+                if (err) return callback(err);
                 var pTemp = dot.template(data);
                 pageTemplates[pageFiles[fileName]] = pTemp
                 callback();
@@ -130,92 +127,16 @@ module.exports = function(logger){
 
     setInterval(buildUpdatedWebsite, websiteConfig.stats.updateInterval * 1000);
 
-    var buildKeyScriptPage = function(){
-        async.waterfall([
-            function(callback){
-                var client = redis.createClient(portalConfig.redis.port, portalConfig.redis.host);
-                if (portalConfig.redis.password) {
-                    client.auth(portalConfig.redis.password);
-                }
-                client.hgetall('coinVersionBytes', function(err, coinBytes){
-                    if (err){
-                        client.quit();
-                        return callback('Failed grabbing coin version bytes from redis ' + JSON.stringify(err));
-                    }
-                    callback(null, client, coinBytes || {});
-                });
-            },
-            function (client, coinBytes, callback){
-                var enabledCoins = Object.keys(poolConfigs).map(function(c){return c.toLowerCase()});
-                var missingCoins = [];
-                enabledCoins.forEach(function(c){
-                    if (!(c in coinBytes))
-                        missingCoins.push(c);
-                });
-                callback(null, client, coinBytes, missingCoins);
-            },
-            function(client, coinBytes, missingCoins, callback){
-                var coinsForRedis = {};
-                async.each(missingCoins, function(c, cback){
-                    var coinInfo = (function(){
-                        for (var pName in poolConfigs){
-                            if (pName.toLowerCase() === c)
-                                return {
-                                    daemon: poolConfigs[pName].paymentProcessing.daemon,
-                                    address: poolConfigs[pName].address
-                                }
-                        }
-                    })();
-                    var daemon = new Stratum.daemon.interface([coinInfo.daemon], function(severity, message){
-                        logger[severity](logSystem, c, message);
-                    });
-                    daemon.cmd('dumpprivkey', [coinInfo.address], function(result){
-                        if (result[0].error){
-                            logger.error(logSystem, c, 'Could not dumpprivkey for ' + c + ' ' + JSON.stringify(result[0].error));
-                            cback();
-                            return;
-                        }
-
-                        var vBytePub = util.getVersionByte(coinInfo.address)[0];
-                        var vBytePriv = util.getVersionByte(result[0].response)[0];
-
-                        coinBytes[c] = vBytePub.toString() + ',' + vBytePriv.toString();
-                        coinsForRedis[c] = coinBytes[c];
-                        cback();
-                    });
-                }, function(err){
-                    callback(null, client, coinBytes, coinsForRedis);
-                });
-            },
-            function(client, coinBytes, coinsForRedis, callback){
-                if (Object.keys(coinsForRedis).length > 0){
-                    client.hmset('coinVersionBytes', coinsForRedis, function(err){
-                        if (err)
-                            logger.error(logSystem, 'Init', 'Failed inserting coin byte version into redis ' + JSON.stringify(err));
-                        client.quit();
-                    });
-                }
-                else{
-                    client.quit();
-                }
-                callback(null, coinBytes);
-            }
-        ], function(err, coinBytes){
-            if (err){
-                logger.error(logSystem, 'Init', err);
-                return;
-            }
-            try{
-                keyScriptTemplate = dot.template(fs.readFileSync('website/key.html', {encoding: 'utf8'}));
-                keyScriptProcessed = keyScriptTemplate({coins: coinBytes});
-            }
-            catch(e){
-                logger.error(logSystem, 'Init', 'Failed to read key.html file');
-            }
-        });
-
-    };
-    buildKeyScriptPage();
+    // Address and WIF version bytes are public chain parameters.
+    const coinBytes = {};
+    for (const [name, config] of Object.entries(poolConfigs)) {
+        const coin = config.coin;
+        if (Number.isInteger(coin.pubKeyHash) && Number.isInteger(coin.wif)) {
+            coinBytes[name.toLowerCase()] = coin.pubKeyHash + ',' + coin.wif;
+        }
+    }
+    keyScriptTemplate = dot.template(fs.readFileSync('website/key.html', 'utf8'));
+    keyScriptProcessed = keyScriptTemplate({coins: coinBytes});
 
     var getPage = function(pageId){
         if (pageId in pageProcessed){
@@ -286,7 +207,7 @@ module.exports = function(logger){
     var app = express();
 
 
-    app.use(bodyParser.json());
+    app.use(express.json());
 
     app.get('/get_page', function(req, res, next){
         var requestedPage = getPage(req.query.id);
@@ -317,10 +238,10 @@ module.exports = function(logger){
         if (portalConfig.website
             && portalConfig.website.adminCenter
             && portalConfig.website.adminCenter.enabled){
-            if (portalConfig.website.adminCenter.password === req.body.password)
+            if (req.body && portalConfig.website.adminCenter.password && portalConfig.website.adminCenter.password === req.body.password)
                 portalApi.handleAdminApiRequest(req, res, next);
             else
-                res.send(401, JSON.stringify({error: 'Incorrect Password'}));
+                res.status(401).json({error: 'Incorrect Password'});
 
         }
         else
@@ -329,11 +250,27 @@ module.exports = function(logger){
     });
 
     app.use(compress());
+    const modules = path.join(__dirname, '..', 'node_modules');
+    const assets = {
+        'jquery.min.js': 'jquery/dist/jquery.min.js',
+        'd3.min.js': 'd3/d3.min.js',
+        'nv.d3.min.js': 'nvd3/build/nv.d3.min.js',
+        'nv.d3.min.css': 'nvd3/build/nv.d3.min.css',
+        'pure-min.css': 'purecss/build/pure-min.css',
+        'normalize.css': 'normalize.css/normalize.css',
+        'font-awesome.min.css': 'font-awesome/css/font-awesome.min.css'
+    };
+    for (const [name, file] of Object.entries(assets)) {
+        app.get('/static/vendor/' + name, (req, res) => res.sendFile(path.join(modules, file)));
+    }
+    app.get('/static/nvd3.js', (req, res) => res.sendFile(path.join(modules, assets['nv.d3.min.js'])));
+    app.get('/static/nvd3.css', (req, res) => res.sendFile(path.join(modules, assets['nv.d3.min.css'])));
+    app.use('/static/fonts', express.static(path.join(modules, 'font-awesome/fonts')));
     app.use('/static', express.static('website/static'));
 
     app.use(function(err, req, res, next){
         console.error(err.stack);
-        res.send(500, 'Something broke!');
+        res.status(500).send('Internal server error');
     });
 
     try {        

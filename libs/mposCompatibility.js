@@ -1,4 +1,4 @@
-var mysql = require('mysql');
+var mysql = require('mysql2');
 var cluster = require('cluster');
 module.exports = function(logger, poolConfig){
 

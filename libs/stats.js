@@ -1,21 +1,11 @@
 var zlib = require('zlib');
 
-var redis = require('redis');
+var redis = require('./redis');
 var async = require('async');
 
 var os = require('os');
 
 var algos = require('stratum-pool/lib/algoProperties.js');
-
-// redis callback Ready check failed bypass trick
-function rediscreateClient(port, host, pass) {
-    var client = redis.createClient(port, host);
-    if (pass) {
-        client.auth(pass);
-    }
-    return client;
-}
-
 
 /**
  * Sort object properties (only own properties will be sorted).
@@ -79,21 +69,21 @@ module.exports = function(logger, portalConfig, poolConfigs){
 
         for (var i = 0; i < redisClients.length; i++){
             var client = redisClients[i];
-            if (client.client.port === redisConfig.port && client.client.host === redisConfig.host){
+            if (client.client.options.port === redisConfig.port && client.client.options.host === redisConfig.host){
                 client.coins.push(coin);
                 return;
             }
         }
         redisClients.push({
             coins: [coin],
-            client: rediscreateClient(redisConfig.port, redisConfig.host, redisConfig.password)
+            client: redis.createClient(redisConfig)
         });
     });
 
     function setupStatsRedis(){
-        redisStats = redis.createClient(portalConfig.redis.port, portalConfig.redis.host);
+        redisStats = redis.createClient(portalConfig.redis);
         redisStats.on('error', function(err){
-        redisStats.auth(portalConfig.redis.password);
+            logger.error(logSystem, 'Redis', err.message);
         });
     }
 
@@ -395,7 +385,7 @@ module.exports = function(logger, portalConfig, poolConfigs){
                 });
             });
 
-            client.client.multi(redisCommands).exec(function(err, replies){
+            redis.execMulti(client.client, redisCommands, function(err, replies){
                 if (err){
                     logger.error(logSystem, 'Global', 'error with getting global stats ' + JSON.stringify(err));
                     callback(err);
@@ -687,10 +677,10 @@ module.exports = function(logger, portalConfig, poolConfigs){
                 }
             }
 
-            redisStats.multi([
+            redis.execMulti(redisStats, [
                 ['zadd', 'statHistory', statGatherTime, _this.statsString],
                 ['zremrangebyscore', 'statHistory', '-inf', '(' + retentionTime]
-            ]).exec(function(err, replies){
+            ], function(err, replies){
                 if (err)
                     logger.error(logSystem, 'Historics', 'Error adding stats to historics ' + JSON.stringify(err));
             });

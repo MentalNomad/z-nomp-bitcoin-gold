@@ -1,5 +1,9 @@
 node_modules/
 .idea/
 config.json
-#pool_configs/*.json
-!pool_configs/zclassic_example.json
+pool_configs/*.json
+!pool_configs/btg.json
+!pool_configs/btg_testnet.json
+
+logs/
+*_finalRedisCommands.txt

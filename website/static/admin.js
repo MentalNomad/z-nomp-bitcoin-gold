@@ -86,7 +86,7 @@ else{
     showLogin();
 }
 
-$('#passwordForm').submit(function(event){
+$('#passwordForm').on('submit', function(event){
     event.preventDefault();
     password = $('#password').val();
     if (password){

@@ -1,5 +1,13 @@
-var redis = require('redis');
-var Stratum = require('stratum-pool');
+var redis = require('./redis');
+// Update PPLNT time in the same Redis transaction that records the share.
+const trackTime = [
+    "local now = tonumber(ARGV[2])",
+    "local last = tonumber(redis.call('hget', KEYS[1], ARGV[1])) or now",
+    "local elapsed = math.max(now - last, 0)",
+    "redis.call('hset', KEYS[1], ARGV[1], math.max(now, last))",
+    "if elapsed < 900000 then redis.call('hincrbyfloat', KEYS[2], ARGV[1], elapsed / 1000) end",
+    "return 1"
+].join('\n');
 
 
 
@@ -26,13 +34,9 @@ module.exports = function(logger, poolConfig){
     var logComponent = coin;
     var logSubCat = 'Thread ' + (parseInt(forkId) + 1);
     
-    var lastRedisSync = 0;
-    var redisCommands = [];
+
     
-    var connection = redis.createClient(redisConfig.port, redisConfig.host);
-    if (redisConfig.password) {
-        connection.auth(redisConfig.password);
-    }
+    var connection = redis.createClient(redisConfig);
     connection.on('ready', function(){
         logger.debug(logSystem, logComponent, logSubCat, 'Share processing setup with redis (' + redisConfig.host +
             ':' + redisConfig.port  + ')');
@@ -71,6 +75,7 @@ module.exports = function(logger, poolConfig){
 
     this.handleShare = function(isValidShare, isValidBlock, shareData) {
 
+        const redisCommands = [];
         if (isValidShare) {
             redisCommands.push(['hincrbyfloat', coin + ':shares:roundCurrent', shareData.worker, shareData.difficulty]);
             redisCommands.push(['hincrby', coin + ':stats', 'validShares', 1]);
@@ -85,28 +90,24 @@ module.exports = function(logger, poolConfig){
         var hashrateData = [ isValidShare ? shareData.difficulty : -shareData.difficulty, shareData.worker, dateNow];
         redisCommands.push(['zadd', coin + ':hashrate', dateNow / 1000 | 0, hashrateData.join(':')]);
 
+        if (isValidShare && !isValidBlock) {
+            redisCommands.push(['eval', trackTime, 2, coin + ':shares:lastCurrent', coin + ':shares:timesCurrent',
+                shareData.worker.split('.')[0], dateNow]);
+        }
         if (isValidBlock){
-            redisCommands.push(['rename', coin + ':shares:roundCurrent', coin + ':shares:round' + shareData.height]);
-            redisCommands.push(['rename', coin + ':shares:timesCurrent', coin + ':shares:times' + shareData.height]);
-            redisCommands.push(['sadd', coin + ':blocksPending', [shareData.blockHash, shareData.txHash, shareData.height, shareData.worker, dateNow].join(':')]);
+            const round = shareData.height + ':' + shareData.blockHash;
+            redisCommands.push(['rename', coin + ':shares:roundCurrent', coin + ':shares:round' + round]);
+            redisCommands.push(['eval', "if redis.call('exists',KEYS[1]) == 1 then return redis.call('rename',KEYS[1],KEYS[2]) end return 0", 2, coin + ':shares:timesCurrent', coin + ':shares:times' + round]);
+            redisCommands.push(['sadd', coin + ':blocksPending', [shareData.blockHash, shareData.txHash, shareData.height, shareData.worker, dateNow, 'v2'].join(':')]);
+            redisCommands.push(['del', coin + ':shares:lastCurrent']);
             redisCommands.push(['hincrby', coin + ':stats', 'validBlocks', 1]);
-            lastRedisSync = 0; // in order to submit data to redis
         }
         else if (shareData.blockHash){
             redisCommands.push(['hincrby', coin + ':stats', 'invalidBlocks', 1]);
         }
 
-        if (Date.now() - lastRedisSync >= 1000) {
-            lastRedisSync = Date.now();
-            var executionStart = Date.now();
-            var executedOperations = redisCommands.length;
-            connection.multi(redisCommands).exec(function(err, replies){
-                                                 console.log("Share processor Redis execution time: " + (Date.now() - executionStart).toString() + " Executed operations: " + executedOperations.toString());
-                                                 if (err)
-                                                 logger.error(logSystem, logComponent, logSubCat, 'Error with share processor multi ' + JSON.stringify(err));
-                                                 });
-            redisCommands = [];
-        }
+        redis.execMulti(connection, redisCommands, function(err) {
+            if (err) logger.error(logSystem, logComponent, logSubCat, 'Redis share accounting failed: ' + err.message);
+        });
     };
-
 };

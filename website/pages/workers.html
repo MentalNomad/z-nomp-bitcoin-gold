@@ -45,7 +45,7 @@ function searchKeyPress(e)
     return true;
 }
         $(document).ready(function(){
-                $('.btn-lg').click(function(){
+                $('.btn-lg').on('click', function(){
                         window.location = "workers/" + $('.input-lg').val();
                 });
         });

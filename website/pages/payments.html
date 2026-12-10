@@ -32,29 +32,7 @@
         width: 100%;
     }
 </style>
-<script type="text/javascript">
-  $(function () {
-    $(document).tooltip({
-        content: function () {
-            return $(this).prop('title');
-        },
-        show: null, 
-        close: function (event, ui) {
-            ui.tooltip.hover(
 
-            function () {
-                $(this).stop(true).fadeTo(400, 1);
-            },
-
-            function () {
-                $(this).fadeOut("400", function () {
-                    $(this).remove();
-                })
-            });
-        }
-    });
-});
-</script>
 {{ function readableDate(a){ return new Date(parseInt(a)).toString(); } }}
 {{ for(var pool in it.stats.pools) { }}
 <table>

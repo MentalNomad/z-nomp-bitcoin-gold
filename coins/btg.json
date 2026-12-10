@@ -2,6 +2,7 @@
     "name": "Bitcoin Gold",
     "symbol": "BTG",
     "algorithm": "equihash",
-    "txfee": 0.000005
+    "txfee": 5e-06,
+    "pubKeyHash": 38,
+    "wif": 128
 }
-

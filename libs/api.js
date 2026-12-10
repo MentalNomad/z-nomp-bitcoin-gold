@@ -1,4 +1,3 @@
-var redis = require('redis');
 var async = require('async');
 
 var stats = require('./stats.js');
@@ -124,7 +123,9 @@ module.exports = function(logger, portalConfig, poolConfigs){
     this.handleAdminApiRequest = function(req, res, next){
         switch(req.params.method){
             case 'pools': {
-                res.end(JSON.stringify({result: poolConfigs}));
+                const pools = Object.fromEntries(Object.entries(poolConfigs).map(([name, pool]) =>
+                    [name, { coin: pool.coin, ports: Object.keys(pool.ports) }]));
+                res.end(JSON.stringify({result: pools}));
                 return;
             }
             default:

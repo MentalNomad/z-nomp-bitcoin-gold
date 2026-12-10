@@ -1,5 +1,5 @@
 var fs = require('fs');
-var dateFormat = require('dateformat');
+var dateFormat = require('dateformat').default;
 var colors = require('colors');
 
 JSON.minify = JSON.minify || require("node-json-minify");

@@ -227,22 +227,10 @@
     </div>
 
     <div id="main">
-        <a href="#" class="miningOption" id="nompAppDownload">
-            <div class="miningOptionNum">1.</div>
-            <div class="miningOptionInstructions">
-                <div>Download NOMP App</div>
-                <div>Our preconfigured app makes mining that easy</div>
-            </div>
-        </a>
-        <div id="orHolder">
-            <div id="orLine"></div>
-            <div id="orText">or</div>
-        </div>
         <a href="#" class="miningOption" id="coinGlowTrigger">
-            <div class="miningOptionNum">2.</div>
             <div class="miningOptionInstructions">
-                <div>Select a coin for connection details</div>
-                <div>Configurations for each coin are available for advanced miners</div>
+                <div>Connect your BTG miner</div>
+                <div>Use Equihash 144,5 with personalization BgoldPoW.</div>
             </div>
         </a>
     </div>
@@ -286,7 +274,7 @@
         $('#coinInfoRowValues').append(htmlValues);
     }
 
-    $('#coinGlowTrigger').click(function(event){
+    $('#coinGlowTrigger').on('click', function(event){
         event.preventDefault();
         $('.menuList').addClass('glow');
         setTimeout(function(){
@@ -295,7 +283,7 @@
         return false;
     });
 
-    $('.poolOption').click(function(event){
+    $('.poolOption').on('click', function(event){
         event.preventDefault();
         showCoinConfig($(this).data('info'));
         $('#coinInfoBackground,#coinInfo').removeClass('hidden');
@@ -303,16 +291,12 @@
         return false;
     });
 
-    $('#coinInfoBackground,#coinInfoClose').click(function(event){
+    $('#coinInfoBackground,#coinInfoClose').on('click', function(event){
         event.preventDefault();
         $('#coinInfoBackground,#coinInfo').addClass('hidden');
         $('#coinInfoBackground').css('opacity', 0.0);
         return false;
     });
 
-    $('#nompAppDownload').click(function(event){
-        event.preventDefault();
-        alert('NOMP App development still in progress...');
-        return false;
-    });
+
 </script>

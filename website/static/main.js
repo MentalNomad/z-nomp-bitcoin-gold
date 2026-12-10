@@ -9,7 +9,7 @@ $(function(){
         }, 'html')
     };
 
-    $('.hot-swapper').click(function(event){
+    $('.hot-swapper').on('click', function(event){
         if (event.which !== 1) return;
         var pageId = $(this).attr('href').slice(1);
         hotSwap(pageId, true);

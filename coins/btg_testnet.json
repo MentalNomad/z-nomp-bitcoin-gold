@@ -2,6 +2,7 @@
     "name": "Testcoin Gold",
     "symbol": "TTG",
     "algorithm": "equihash",
-    "txfee": 0.000005
+    "txfee": 5e-06,
+    "pubKeyHash": 111,
+    "wif": 239
 }
-

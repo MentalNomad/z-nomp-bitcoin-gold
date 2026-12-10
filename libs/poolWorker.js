@@ -1,5 +1,5 @@
 var Stratum = require('stratum-pool');
-var redis   = require('redis');
+var redis   = require('./redis');
 var net     = require('net');
 
 var MposCompatibility = require('./mposCompatibility.js');
@@ -18,10 +18,7 @@ module.exports = function(logger){
 
     var proxySwitch = {};
 
-    var redisClient = redis.createClient(portalConfig.redis.port, portalConfig.redis.host);
-    if (portalConfig.redis.password) {
-        redisClient.auth(portalConfig.redis.password);
-    }
+    var redisClient = redis.createClient(portalConfig.redis);
     //Handle messages from master process sent via IPC
     process.on('message', function(message) {
         switch(message.type){
@@ -138,7 +135,7 @@ module.exports = function(logger){
                 else {
                         pool.daemon.cmd('validateaddress', [String(workerName).split(".")[0]], function (results) {
                             var isValid = results.filter(function (r) {
-                                return r.response.isvalid
+                                return !r.error && r.response && r.response.isvalid
                             }).length > 0;
                             authCallback(isValid);
                         });
@@ -155,7 +152,7 @@ module.exports = function(logger){
 
                 var authString = authorized ? 'Authorized' : 'Unauthorized ';
 
-                logger.debug(logSystem, logComponent, logSubCat, authString + ' ' + workerName + ':' + password + ' [' + ip + ']');
+                logger.debug(logSystem, logComponent, logSubCat, authString + ' ' + workerName + ' [' + ip + ']');
                 callback({
                     error: null,
                     authorized: authorized,
@@ -189,9 +186,6 @@ module.exports = function(logger){
             
             // handle the share
             handlers.share(isValidShare, isValidBlock, data);
-            
-            // send to master for pplnt time tracking
-            process.send({type: 'shareTrack', thread:(parseInt(forkId)+1), coin:poolOptions.coin.name, isValidShare:isValidShare, isValidBlock:isValidBlock, data:data});
             
         }).on('difficultyUpdate', function(workerName, diff){
             logger.debug(logSystem, logComponent, logSubCat, 'Difficulty update to diff ' + diff + ' workerName=' + JSON.stringify(workerName));

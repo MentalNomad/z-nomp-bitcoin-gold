@@ -1,145 +1,55 @@
-# Zcash® and Zclassic - Node Open Mining Portal
+# Z-NOMP for Bitcoin Gold
 
-**[Click here for the official - Zcash® Zclassic, Bitcoin Gold Stratum Mining Pool Installation Guide](https://zdeveloper.org/wiki:z-nomp_install)**
+A Stratum v1 mining pool for Bitcoin Gold. It serves Equihash 144,5 jobs with the `BgoldPoW` personalization, checks shares, submits blocks to Bitcoin Gold Core and accounts for rounds in Redis. The optional wallet worker pays miners from matured block rewards.
 
-This is a Equihash mining pool based off of Node Open Mining Portal.
+## Install v1.1.0
 
-Donations for development are greatly appreciated!
-  * BTC: 12Yc3Ezayhnm4X9x3nxV7vWY1h2qpWgajc, 18vHMxVzotQ9EPyESrf7Z1hNM9AwJeVHgD
-  * ZCL: zcXDWbgReztLLXSTUMT2nEumiDM6zTzUXFb7vUnx9JNfJDVqbodyxwEQwgDkFw7Dp128tBU8n8rmVxT43DshmeTEM4LHcdz
+Use a supported Node.js LTS release (22.13 or newer), npm, Redis and a synchronized Bitcoin Gold Core node. The portal and bundled Stratum engine install from a single lockfile. The pool runs with JavaScript dependencies on the host.
 
-#### Production Usage Notice
-This is beta software. All of the following are things that can change and break an existing Z-NOMP setup: functionality of any feature, structure of configuration files and structure of redis data. If you use this software in production then *DO NOT* pull new code straight into production usage because it can and often will break your setup and require you to tweak things like config files or redis data. *Only tagged releases are considered stable.*
-
-#### Paid Solution
-Usage of this software requires abilities with sysadmin, database admin, coin daemons, and sometimes a bit of programming. Running a production pool can literally be more work than a full-time job. 
-
-
-### Community / Support
-IRC
-* Support / general discussion join: https://gitter.im/zclassicorg/z-nomp
-
-If your pool uses Z-NOMP let us know and we will list your website here.
-
-### Some pools using Z-NOMP or node-stratum-module:
-
-http://pool.gold - Bitcoin Gold Pool
-
-https://pool.cryptobroker.io/zcl Running MPOS and 0.5% of the fee goes to the Zclassic donation fund! 200+ blocks have been found as well! 
-
-http://luckpool.org Zcash Pool with Custom Frontend w/Miner's Jackpot
-
-http://zclmine.com/ Custom frontend
-
-http://zclassic.miningspeed.com Custom frontend and 0% fee
-
-https://zpool.it 0.5% fee
-
-http://miningpool.io/
-
-Usage
-=====
-
-
-#### Requirements
-* Coin daemon(s) (find the coin's repo and build latest version from source)
-* [Node.js](http://nodejs.org/) v7+ ([follow these installation instructions](https://github.com/joyent/node/wiki/Installing-Node.js-via-package-manager))
-* [Redis](http://redis.io/) key-value store v2.6+ ([follow these instructions](http://redis.io/topics/quickstart))
-
-##### Seriously
-Those are legitimate requirements. If you use old versions of Node.js or Redis that may come with your system package manager then you will have problems. Follow the linked instructions to get the last stable versions.
-
-
-[**Redis security warning**](http://redis.io/topics/security): be sure firewall access to redis - an easy way is to
-include `bind 127.0.0.1` in your `redis.conf` file. Also it's a good idea to learn about and understand software that
-you are using - a good place to start with redis is [data persistence](http://redis.io/topics/persistence).
-
-
-#### 0) Setting up coin daemon
-Follow the build/install instructions for your coin daemon. Your coin.conf file should end up looking something like this:
-```
-daemon=1
-rpcuser=zclassicrpc
-rpcpassword=securepassword
-rpcport=8232
-```
-For redundancy, its recommended to have at least two daemon instances running in case one drops out-of-sync or offline,
-all instances will be polled for block/transaction updates and be used for submitting blocks. Creating a backup daemon
-involves spawning a daemon using the `-datadir=/backup` command-line argument which creates a new daemon instance with
-it's own config directory and coin.conf file. Learn about the daemon, how to use it and how it works if you want to be
-a good pool operator. For starters be sure to read:
-   * https://en.bitcoin.it/wiki/Running_bitcoind
-   * https://en.bitcoin.it/wiki/Data_directory
-   * https://en.bitcoin.it/wiki/Original_Bitcoin_client/API_Calls_list
-   * https://en.bitcoin.it/wiki/Difficulty
-
-
-#### 1) Downloading & Installing
-
-Clone the repository and run `npm update` for all the dependencies to be installed:
-
-```bash
-sudo apt-get install build-essential libsodium-dev npm
-sudo npm install n -g
-sudo n stable
-git clone https://github.com/poolgold/z-nomp-bitcoin-gold.git z-nomp-bitcoin-gold
+```sh
+git clone --branch v1.1.0 https://github.com/MentalNomad/z-nomp-bitcoin-gold.git
 cd z-nomp-bitcoin-gold
-npm update
-npm install
+npm ci --ignore-scripts
+npm test
+cp config_example.json config.json
 ```
 
-##### Pool config
-Take a look at the example json file inside the `pool_configs` directory. Rename it to `zclassic.json` and change the
-example fields to fit your setup.
+1. Start Core with RPC enabled. Configure RPC authentication and use a loopback or private connection to the daemon. Verify the node returns a mining template with the following command.
 
-```
-Please Note that: 1 Difficulty is actually 8192, 0.125 Difficulty is actually 1024.
+   ```sh
+   bgold-cli getblocktemplate '{"rules":["segwit"]}'
+   ```
 
-Whenever a miner submits a share, the pool counts the difficulty and keeps adding them as the shares. 
+2. Edit `config.json`. Set the Redis endpoint in both `redis` and `defaultPoolConfigs.redis`, and set `website.stratumHost` to the hostname miners will use. Choose a worker count in `clustering`. Each worker verifies shares on its Node.js event loop.
+3. Edit `pool_configs/btg.json` for mainnet or `pool_configs/btg_testnet.json` for testnet. Set `enabled`, your `address`, and the RPC connection under `daemons`. Core validates the pool address and any `rewardRecipients` and supplies their output scripts. Recipient percentages are taken from the template's coinbase value, which includes fees. The examples start with an empty fee-recipient list.
+4. Run `npm start`. The example serves miners on port 3857 and the portal on port 8080. Set `ports.<port>.host` to bind a Stratum listener to a particular interface. Configure your miner for Equihash 144,5, personalization `BgoldPoW`, the pool's Stratum endpoint, and a username such as `BTG_ADDRESS.rig1`. The example accepts `x` as the miner password.
 
-ie: Miner 1 mines at 0.1 difficulty and finds 10 shares, the pool sees it as 1 share. Miner 2 mines at 0.5 difficulty and finds 5 shares, the pool sees it as 2.5 shares. 
-```
+## Payments and upgrades
 
+Enable `paymentProcessing.enabled` when you are ready to pay miners. Configure `paymentProcessing.daemon` with the credentials for a wallet that owns the coinbase address. Set its optional `wallet` field to the loaded Core wallet name when operating multiple wallets. BTG uses transparent payouts. Operators can leave `tAddress` empty. The `minimumPayment` setting is in BTG and `paymentInterval` is in seconds.
 
-##### [Optional, recommended] Setting up blocknotify
-1. In `config.json` set the port and password for `blockNotifyListener`
-2. In your daemon conf file set the `blocknotify` command to use:
-```
-node [path to cli.js] [coin name in config] [block hash symbol]
-```
-Example: inside `zclassic.conf` add the line
-```
-blocknotify=node /home/user/z-nomp/scripts/cli.js blocknotify zclassic %s
-```
+For an existing pool, stop the old portal, back up Redis and the payout wallet, and merge the example settings into your configuration. Keep the same coin name and Redis database so the new worker can read existing balances, pending blocks, and worker shares. In particular, `Testcoin Gold` is the historical testnet accounting name. An obsolete or invalid miner address causes Core to reject the payment batch. Correct the address and reconcile its balance before retrying. This release removes the historical fallback that sent such payments to another address.
 
-Alternatively, you can use a more efficient block notify script written in pure C. Build and usage instructions
-are commented in [scripts/blocknotify.c](scripts/blocknotify.c).
+New rounds store shares by height and block hash. This keeps competing blocks at the same height distinct. The processor also reads existing height-only rounds. After the first new block, use this release to settle its round before rolling back to an older payment worker.
 
+The payment worker serializes settlement across processes. If a wallet reply or ledger update is lost, the Redis key `<coin>:payoutInProgress` retains the pending operation. Stop all payment workers, inspect that key and compare the proposed outputs with the wallet's transactions and the Redis payment history. Reconcile any successful payment before clearing the key and restarting. Use Redis persistence for balances and pending operations.
 
-#### 3) Start the portal
+## Verification
 
-```bash
-npm start
+`npm test` checks the first post-fork mainnet block at height 536200, reconstructs its transaction Merkle root and block bytes, and exercises target arithmetic, SegWit coinbases, wallet RPC batches and payment recovery. The mainnet vector is from Bitcoin Gold's public chain.
+
+On Linux the integration test starts two fresh regtest nodes, Redis, the portal and a Stratum miner. The miner submits both shares and blocks with the regtest chain's Equihash 96,5 parameters. The full run creates an orphan, checks that fractional shares return to the next round, matures the replacement coinbase, and checks the miner's wallet and Redis ledger. All currency in this test is local regtest currency.
+
+```sh
+BGOLDD=/path/to/bgoldd REDIS_SERVER=/path/to/redis-server \
+REDIS_CLI=/path/to/redis-cli python3 test/regtest.py
 ```
 
-###### Optional enhancements for your awesome new mining pool server setup:
-* Use something like [forever](https://github.com/nodejitsu/forever) to keep the node script running
-in case the master process crashes. 
-* Use something like [redis-commander](https://github.com/joeferner/redis-commander) to have a nice GUI
-for exploring your redis database.
-* Use something like [logrotator](http://www.thegeekstuff.com/2010/07/logrotate-examples/) to rotate log 
-output from Z-NOMP.
-* Use [New Relic](http://newrelic.com/) to monitor your Z-NOMP instance and server performance.
+See the [release notes](https://github.com/MentalNomad/z-nomp-bitcoin-gold/releases/tag/v1.1.0) for the tested versions and deployment coverage.
 
+## Sources and licenses
 
-#### Upgrading Z-NOMP
-When updating Z-NOMP to the latest code its important to not only `git pull` the latest from this repo, but to also update
-the `node-stratum-pool` and `node-multi-hashing` modules, and any config files that may have been changed.
-* Inside your Z-NOMP directory (where the init.js script is) do `git pull` to get the latest Z-NOMP code.
-* Remove the dependenices by deleting the `node_modules` directory with `rm -r node_modules`.
-* Run `npm update` to force updating/reinstalling of the dependencies.
-* Compare your `config.json` and `pool_configs/coin.json` configurations to the latest example ones in this repo or the ones in the setup instructions where each config field is explained. <b>You may need to modify or add any new changes.</b>
-
+The portal derives from the MIT-licensed [Bitcoin Gold reference pool](https://github.com/BitcoinGold-mining/z-nomp-bitcoin-gold/tree/929547befff2bf7bc798e5bd1fe1131333cd8d3d). The [bundled Stratum engine](vendor/stratum-pool/README.md) derives from BitcoinGold-mining/node-stratum-pool and includes its GPL v2 license and source. The BTG developers describe the mining rules in their [hard-fork specification](https://github.com/BTCGPU/BTCGPU/issues/331).
 
 Credits
 -------
@@ -161,8 +71,3 @@ Credits
 * [icecube45](//github.com/icecube45) - helping out with the repo wiki
 * [Fcases](//github.com/Fcases) - ordered me a pizza <3
 * Those that contributed to [node-stratum-pool](//github.com/zone117x/node-stratum-pool#credits)
-
-
-License
--------
-Released under the MIT License. See LICENSE file.
