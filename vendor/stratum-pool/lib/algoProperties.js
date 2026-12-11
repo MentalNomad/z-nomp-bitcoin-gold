@@ -9,12 +9,8 @@ global.diff1 = Number(diffOneTarget);
 
 function targetForDifficulty(difficulty) {
     if (!Number.isFinite(difficulty) || difficulty <= 0) throw new Error('Invalid share difficulty');
-    const [decimal, exponent = '0'] = String(difficulty).split('e');
-    const [integer, fraction = ''] = decimal.split('.');
-    const scale = fraction.length - Number(exponent);
-    const digits = BigInt(integer + fraction);
-    const target = scale >= 0 ? diffOneTarget * 10n ** BigInt(scale) / digits :
-        diffOneTarget / (digits * 10n ** BigInt(-scale));
+    const { numerator, denominator } = util.decimalRatio(difficulty);
+    const target = diffOneTarget * denominator / numerator;
     return target > maxTarget ? maxTarget : target;
 }
 

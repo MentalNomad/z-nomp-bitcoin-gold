@@ -3,6 +3,17 @@ var crypto = require('crypto');
 
 var base58 = require('bs58').default;
 
+// Preserve the configured decimal, including values written in scientific notation.
+exports.decimalRatio = function (value) {
+    const [decimal, exponent = '0'] = String(value).split('e');
+    const [integer, fraction = ''] = decimal.split('.');
+    const scale = fraction.length - Number(exponent);
+    const digits = BigInt(integer + fraction);
+    return scale >= 0
+        ? { numerator: digits, denominator: 10n ** BigInt(scale) }
+        : { numerator: digits * 10n ** BigInt(-scale), denominator: 1n };
+};
+
 
 exports.addressFromEx = function (exAddress, ripdm160Key) {
     try {
