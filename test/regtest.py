@@ -223,6 +223,8 @@ def run(temp, blocks_only, payment_mode, legacy_round, overlap):
         portal['defaultPoolConfigs']['blockRefreshInterval'] = 300
         portal['defaultPoolConfigs']['jobRebroadcastTimeout'] = 600
         portal['website'].update(host='127.0.0.1', port=web_port, enabled=True)
+        if overlap:
+            portal['website']['stats']['updateInterval'] = 2
         (temp/'config.json').write_text(json.dumps(portal))
         (temp/'coins').symlink_to(ROOT/'coins', target_is_directory=True)
         (temp/'website').symlink_to(ROOT/'website', target_is_directory=True)
@@ -277,6 +279,7 @@ def run(temp, blocks_only, payment_mode, legacy_round, overlap):
             """
             assert db('EVAL', migrate, '3', key, chain_key + ':shares:round2011',
                       chain_key + ':shares:times2011', block, item, item[:-3]) == '1'
+        orphan = block
         rpc('invalidateblock', block)
         if not overlap:
             wait_for(lambda: db('SCARD', chain_key + ':blocksKicked') == '1', timeout=100)
@@ -286,6 +289,10 @@ def run(temp, blocks_only, payment_mode, legacy_round, overlap):
         assert rpc('getblock', block)['confirmations'] == 1
         if overlap:
             wait_for(lambda: db('SCARD', chain_key + ':blocksPending') == '2')
+            def listed_blocks():
+                with urllib.request.urlopen(web + '/api/blocks', timeout=3) as response:
+                    return {entry.split(':')[0] for entry in json.load(response).values()}
+            wait_for(lambda: listed_blocks() == {orphan, block})
             portal_process.close()
             pool['paymentProcessing']['enabled'] = True
             (temp/'pool_configs/regtest.json').write_text(json.dumps(pool))

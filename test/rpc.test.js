@@ -7,6 +7,27 @@ const { once } = require('node:events');
 const Rpc = require('stratum-pool/lib/daemon').interface;
 const PayoutGuard = require('../libs/payoutGuard');
 
+test('block API retains competing rounds and keeps the confirmed block at the legacy key', t => {
+    const redis = require('../libs/redis');
+    const Api = require('../libs/api');
+    t.mock.method(redis, 'createClient', () => ({
+        on() {},
+        zrangebyscore(args, callback) { callback(null, []); }
+    }));
+    const api = new Api({}, require('../config_example.json'), {});
+    const pending = 'aaaa:coinbase:2011:worker:10:v2';
+    const confirmed = 'bbbb:coinbase:2011:worker:20:v2';
+    const legacy = 'cccc:tx:2010:worker:5';
+    api.stats.stats.pools = {
+        btg: { name: 'btg', pending: { blocks: [pending, legacy] }, confirmed: { blocks: [confirmed] } }
+    };
+    for (const method of ['blocks', 'getblocksstats']) {
+        let result;
+        api.handleApiRequest({ params: { method } }, { header() {}, end(data) { result = JSON.parse(data); } });
+        assert.deepEqual(result, { 'btg-2010': legacy, 'btg-2011': confirmed, 'btg-2011-aaaa': pending });
+    }
+});
+
 test('wallet requests preserve ordered results when Core returns a batch in reverse order', async t => {
     let endpoint;
     const server = http.createServer(async (req, res) => {
