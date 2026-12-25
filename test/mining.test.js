@@ -80,6 +80,15 @@ test('GBT coinbase commits the witness, pays Core scripts and conserves satoshis
     assert.equal(Transaction.fromBuffer(new BlockTemplate('2', template, options).genTx).hasWitnesses(), false);
 });
 
+test('recipient percentages round down only at fractional satoshis', () => {
+    const recipients = [0.03, 1.5, 1e-7].map(percent => ({ script: options.recipients[0].script, percent }));
+    const data = { ...template, coinbasevalue: 1250000000 };
+    const job = new BlockTemplate('fees', data, { ...options, recipients });
+    const tx = Transaction.fromBuffer(job.genTx);
+    assert.deepEqual(tx.outs.slice(1).map(output => output.value), [375000n, 18750000n, 1n]);
+    assert.equal(tx.outs.reduce((sum, output) => sum + output.value, 0n), BigInt(data.coinbasevalue));
+});
+
 test('fractional Stratum targets and CompactSize boundaries are exact', () => {
     const one = (1n << 243n) - 1n;
     assert.equal(equihash.targetForDifficulty(1), one);

@@ -2,9 +2,9 @@
 
 A Stratum v1 mining pool for Bitcoin Gold. It serves Equihash 144,5 jobs with the `BgoldPoW` personalization, checks shares, submits blocks to Bitcoin Gold Core and accounts for rounds in Redis. The optional wallet worker pays miners from matured block rewards.
 
-## Install v1.1.0
+## Install the published v1.1.0 release
 
-Use a supported Node.js LTS release (22.13 or newer), npm, Redis and a synchronized Bitcoin Gold Core node. The portal and bundled Stratum engine install from a single lockfile. The pool runs with JavaScript dependencies on the host.
+Use a supported Node.js LTS release (22.13 or newer), npm, Redis and a synchronized Bitcoin Gold Core node. The portal and [bundled Stratum engine 0.2.0](vendor/stratum-pool/README.md) install from the root lockfile. The engine verifies shares in JavaScript. Run the install and test commands from the repository root. For an existing checkout, start at `npm ci` to test that checkout.
 
 ```sh
 git clone --branch v1.1.0 https://github.com/MentalNomad/z-nomp-bitcoin-gold.git
@@ -45,7 +45,9 @@ BGOLDD=/path/to/bgoldd REDIS_SERVER=/path/to/redis-server \
 REDIS_CLI=/path/to/redis-cli python3 test/regtest.py
 ```
 
-See the [release notes](https://github.com/MentalNomad/z-nomp-bitcoin-gold/releases/tag/v1.1.0) for the tested versions and deployment coverage.
+Pass `--legacy-round` to exercise the older Redis layout. Use `--overlap --payment-mode pplnt` to test competing rounds and a portal restart. In this checkout, `/api/blocks` and `/api/getblocksstats` keep the confirmed block at `<pool>-<height>` and include competing blocks at `<pool>-<height>-<hash>`.
+
+The published v1.1.0 passed regression tests on Node.js 22.23.4, 24.22.1 and 26.15.0. Its Linux regtest runs used Node.js 24.22.1, Redis 8.12.2 and Bitcoin Gold Core 0.17.3, 0.21.3-beta and a local 31.1.0 development build. The test miner is a Python regtest solver. Physical GPU miners, nheqminer, mainnet payouts and production throughput remain unqualified. [Release notes](https://github.com/MentalNomad/z-nomp-bitcoin-gold/releases/tag/v1.1.0)
 
 ## Sources and licenses
 

@@ -87,22 +87,20 @@ module.exports = function(logger, portalConfig, poolConfigs){
         });
     }
 
-   this.getBlocks = function (cback) {
-        var allBlocks = {};
-        async.each(_this.stats.pools, function(pool, pcb) {
-
-            if (_this.stats.pools[pool.name].pending && _this.stats.pools[pool.name].pending.blocks)
-                for (var i=0; i<_this.stats.pools[pool.name].pending.blocks.length; i++)
-                    allBlocks[pool.name+"-"+_this.stats.pools[pool.name].pending.blocks[i].split(':')[2]] = _this.stats.pools[pool.name].pending.blocks[i];
-        
-            if (_this.stats.pools[pool.name].confirmed && _this.stats.pools[pool.name].confirmed.blocks)
-                for (var i=0; i<_this.stats.pools[pool.name].confirmed.blocks.length; i++)
-                    allBlocks[pool.name+"-"+_this.stats.pools[pool.name].confirmed.blocks[i].split(':')[2]] = _this.stats.pools[pool.name].confirmed.blocks[i];
-            
-            pcb();
-        }, function(err) {
-            cback(allBlocks);            
-        });
+    this.getBlocks = function (cback) {
+        const allBlocks = {};
+        for (const pool of Object.values(_this.stats.pools || {})) {
+            // Keep the confirmed block at the historical key when rounds compete.
+            for (const group of [pool.confirmed, pool.pending]) {
+                for (const block of group?.blocks || []) {
+                    const [hash, , height] = block.split(':');
+                    const key = pool.name + '-' + height;
+                    if (!allBlocks[key]) allBlocks[key] = block;
+                    else if (!allBlocks[key].startsWith(hash + ':')) allBlocks[key + '-' + hash] = block;
+                }
+            }
+        }
+        cback(allBlocks);
     };
     
     function gatherStatHistory(){
